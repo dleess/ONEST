@@ -79,6 +79,7 @@ class EstDataSet:
             r"^\s*([+-]?\d+\.?\d*(?:[eE][+-]?\d+)?)\s+([+-]?\d+\.?\d*(?:[eE][+-]?\d+)?)\s*(?:#.*)?$"
         )
         RESIDUE_SIMPLE_RE = re.compile(r"^#\s*(\w+\d+)\s*(?:#.*)?$")  # Allow comment
+        RESIDUE_START_RE = re.compile(r"^\s*#\s*\w+\d+\b")
         RESIDUE_FULL_RE = re.compile(
             r"^#\s*(\w+\d+)\s+R2a:\s*([+-]?\d+\.?\d*(?:[eE][+-]?\d+)?)\s+R2b:\s*([+-]?\d+\.?\d*(?:[eE][+-]?\d+)?)\s+dw:\s*([+-]?\d+\.?\d*(?:[eE][+-]?\d+)?)\s*(?:#.*)?$"
         )  # Allow comment
@@ -124,8 +125,10 @@ class EstDataSet:
                 self.v1s.append(currentV1_val)
                 self.v1errs.append(currentV1err_val)
 
-                # Skip the fourth line (usually a header/comment like "#offset(ppm) Intensity error")
+                # A missing column header must not silently discard a measurement.
                 line4 = inFile.readline()
+                if DATA_LINE_RE.match(line4):
+                    raise ValueError(f"Measurement before residue header: {line4.strip()}")
                 if not line4:
                     raise ValueError(
                         f"Unexpected EOF after V1 line (expected header) in {fileName}"
@@ -143,7 +146,6 @@ class EstDataSet:
                         continue
 
                     resLabel, initR2a, initR2b, initDW = None, None, None, None
-                    is_residue_line = False
 
                     if line_stripped.startswith(
                         "#"
@@ -166,7 +168,6 @@ class EstDataSet:
                                 float(r2b_str),
                                 float(dw_str),
                             )
-                            is_residue_line = True
                         else:
                             match_simple = RESIDUE_SIMPLE_RE.match(
                                 line
@@ -179,29 +180,13 @@ class EstDataSet:
                                         f"Inconsistent residue format in {fileName} (no R2a/b expected). Line: {line_stripped}"
                                     )
                                 resLabel = match_simple.group(1)
-                                is_residue_line = True
-                            else:  # Not a recognized residue line, could be general comment. Skip.
+                            elif RESIDUE_START_RE.match(line):
+                                raise ValueError(f"Malformed residue header: {line_stripped}")
+                            else:  # General comment
                                 line = inFile.readline()
                                 continue
-
-                    if (
-                        not is_residue_line
-                    ):  # Should be data or error if not residue line
-                        # This path might be taken if a non-comment, non-data line appears where data is expected.
-                        # Based on syn10.txt, data lines do not start with #.
-                        # If it's not a residue line here, it means we are past a residue block or file is malformed.
-                        # For now, if it's not a data line, it's an issue.
-                        data_match_check = DATA_LINE_RE.match(line)
-                        if not data_match_check:
-                            # print(f"Warning in {fileName}: Unexpected line, skipping: {line_stripped}")
-                            line = inFile.readline()
-                            continue
-                        # If it was data, it would have been consumed by the inner loop of the previous residue.
-                        # This implies an issue with file structure or previous loop termination.
-                        # Safest to assume an error or try to find next residue block.
-                        # For now, skip. This can happen if there are blank lines between data blocks.
-                        line = inFile.readline()
-                        continue
+                    else:
+                        raise ValueError(f"Expected residue header before: {line_stripped}")
 
                     resid_obj = next((r for r in self.res if r.label == resLabel), None)
                     if resid_obj is None:
@@ -230,8 +215,11 @@ class EstDataSet:
                             continue
                         if line_stripped_data.startswith(
                             "#"
-                        ):  # End of data or new residue
-                            break
+                        ):
+                            if RESIDUE_START_RE.match(line):
+                                break
+                            line = inFile.readline()  # Comment inside a data block
+                            continue
 
                         data_match = DATA_LINE_RE.match(line)
                         if data_match:

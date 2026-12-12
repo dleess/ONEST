@@ -68,6 +68,19 @@ def check_noisy_initialization_and_stats():
 
 
 def check_loader_errors():
+    header = "80.12\n0.4\n10 0.2\n#offset intensity error\n"
+    point = "100 0.672 0.006\n"
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "spectrum.txt"
+        path.write_text(header + point + "# A1\n" + point)
+        expect_error(lambda: est_model().dataset.addData(path), (ValueError,))
+        path.write_text(header + "# A1\n" + point + "# note\n101 0.5 0.01\n")
+        dataset = est_model().dataset
+        dataset.addData(path)
+        assert dataset.res[0].estSpecs[0].offset == [100, 101]
+        path.write_text(header + "# A1\n" + point + "# A2 R2a: bad\n" + point)
+        expect_error(lambda: est_model().dataset.addData(path), (ValueError,))
+
     m = est_model()
     expect_error(
         lambda: m.dataset.addData("missing-onest-regression-file.txt"),
