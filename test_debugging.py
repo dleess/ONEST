@@ -68,6 +68,29 @@ def check_noisy_initialization_and_stats():
 
 
 def check_loader_errors():
+    header = "80.12\n0.4\n10 0.2\n#offset intensity error\n"
+    point = "100 0.672 0.006\n"
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "spectrum.txt"
+        path.write_text(header + point + "# A1\n" + point)
+        expect_error(lambda: est_model().dataset.addData(path), (ValueError,))
+        path.write_text(header + "# A1\n" + point + "# note\n101 0.5 0.01\n")
+        dataset = est_model().dataset
+        dataset.addData(path)
+        assert dataset.res[0].estSpecs[0].offset == [100, 101]
+        path.write_text(header + "# A1\n" + point + "# A2 R2a: bad\n" + point)
+        expect_error(lambda: est_model().dataset.addData(path), (ValueError,))
+        for body in ("", "# A1\n# A2\n" + point, "# A1\n" + point + "# A2\n"):
+            path.write_text(header + body)
+            expect_error(lambda: dataset.addData(path), (ValueError,))
+            assert dataset.fields == [80.12]
+            assert [r.label for r in dataset.res] == ["A1"]
+            assert len(dataset.res[0].estSpecs) == 1
+        spectrum = header + "# A1 R2a: 11 R2b: 15 dw: -5\n" + point
+        for token in ("80.12", "-5", "0.672"):
+            path.write_text(spectrum.replace(token, "1e999"))
+            expect_error(lambda: dataset.addData(path), (ValueError,))
+
     m = est_model()
     expect_error(
         lambda: m.dataset.addData("missing-onest-regression-file.txt"),
