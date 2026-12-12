@@ -86,6 +86,10 @@ def check_loader_errors():
             assert dataset.fields == [80.12]
             assert [r.label for r in dataset.res] == ["A1"]
             assert len(dataset.res[0].estSpecs) == 1
+        spectrum = header + "# A1 R2a: 11 R2b: 15 dw: -5\n" + point
+        for token in ("80.12", "-5", "0.672"):
+            path.write_text(spectrum.replace(token, "1e999"))
+            expect_error(lambda: dataset.addData(path), (ValueError,))
 
     m = est_model()
     expect_error(

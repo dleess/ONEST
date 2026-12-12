@@ -3,8 +3,16 @@ Original 2015 by Donghan Lee
 Python 3 conversion: 2025
 """
 
+import math
 import re
 import numpy as np
+
+
+def _finite_float(token: str) -> float:
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError(f"Non-finite spectrum value: {token}")
+    return value
 
 
 class EstSpec:
@@ -93,7 +101,7 @@ class EstDataSet:
                 line1 = inFile.readline()
                 if not line1:
                     raise ValueError(f"Unexpected EOF at B0 field line in {fileName}")
-                currentField = float(
+                currentField = _finite_float(
                     self._parse_and_check(line1, FIELD_RE, 1, "Field line parse error")[
                         0
                     ]
@@ -103,7 +111,7 @@ class EstDataSet:
                 line2 = inFile.readline()
                 if not line2:
                     raise ValueError(f"Unexpected EOF at T line in {fileName}")
-                currentT_val = float(
+                currentT_val = _finite_float(
                     self._parse_and_check(line2, T_RE, 1, "T line parse error")[0]
                 )
 
@@ -114,8 +122,7 @@ class EstDataSet:
                 v1_groups = self._parse_and_check(
                     line3, V1_RE, 2, "V1 line parse error"
                 )
-                currentV1_val = float(v1_groups[0])
-                currentV1err_val = float(v1_groups[1])
+                currentV1_val, currentV1err_val = map(_finite_float, v1_groups)
 
                 if add_error_to_v1:
                     currentV1_val += currentV1err_val * np.random.randn()
@@ -161,9 +168,9 @@ class EstDataSet:
                                 :4
                             ]  # Regex has 4 groups before optional comment
                             initR2a, initR2b, initDW = (
-                                float(r2a_str),
-                                float(r2b_str),
-                                float(dw_str),
+                                _finite_float(r2a_str),
+                                _finite_float(r2b_str),
+                                _finite_float(dw_str),
                             )
                         else:
                             match_simple = RESIDUE_SIMPLE_RE.match(
@@ -215,7 +222,7 @@ class EstDataSet:
                         data_match = DATA_LINE_RE.match(line)
                         if data_match:
                             offset, intensity_val, std_val = map(
-                                float, data_match.groups()[:3]
+                                _finite_float, data_match.groups()[:3]
                             )  # Regex has 3 groups before comment
                             if add_error_to_intensity:
                                 intensity_val += std_val * np.random.randn()
