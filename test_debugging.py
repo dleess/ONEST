@@ -80,6 +80,12 @@ def check_loader_errors():
         assert dataset.res[0].estSpecs[0].offset == [100, 101]
         path.write_text(header + "# A1\n" + point + "# A2 R2a: bad\n" + point)
         expect_error(lambda: est_model().dataset.addData(path), (ValueError,))
+        for body in ("", "# A1\n# A2\n" + point, "# A1\n" + point + "# A2\n"):
+            path.write_text(header + body)
+            expect_error(lambda: dataset.addData(path), (ValueError,))
+            assert dataset.fields == [80.12]
+            assert [r.label for r in dataset.res] == ["A1"]
+            assert len(dataset.res[0].estSpecs) == 1
 
     m = est_model()
     expect_error(

@@ -120,10 +120,7 @@ class EstDataSet:
                 if add_error_to_v1:
                     currentV1_val += currentV1err_val * np.random.randn()
 
-                self.fields.append(currentField)
-                self.Ts.append(currentT_val)
-                self.v1s.append(currentV1_val)
-                self.v1errs.append(currentV1err_val)
+                spectra = []
 
                 # A missing column header must not silently discard a measurement.
                 line4 = inFile.readline()
@@ -188,12 +185,6 @@ class EstDataSet:
                     else:
                         raise ValueError(f"Expected residue header before: {line_stripped}")
 
-                    resid_obj = next((r for r in self.res if r.label == resLabel), None)
-                    if resid_obj is None:
-                        resid_obj = Residue()
-                        resid_obj.label = resLabel
-                        self.res.append(resid_obj)
-
                     ep = EstSpec()
                     ep.field, ep.T, ep.v1, ep.v1err = (
                         currentField,
@@ -239,9 +230,26 @@ class EstDataSet:
                             inFile.readline()
                         )  # Read next data line or next residue/EOF
 
-                    if ep.offset:
-                        resid_obj.estSpecs.append(ep)
+                    if not ep.offset:
+                        raise ValueError(f"No measurements for residue {resLabel}")
+                    spectra.append((resLabel, ep))
                     # 'line' now holds the next residue header, a comment, a blank line, or is None (EOF)
+
+                if not spectra:
+                    raise ValueError("No residue spectra in input")
+
+                # Publish only complete files, keeping fields and spectra aligned.
+                self.fields.append(currentField)
+                self.Ts.append(currentT_val)
+                self.v1s.append(currentV1_val)
+                self.v1errs.append(currentV1err_val)
+                for label, spectrum in spectra:
+                    residue = next((r for r in self.res if r.label == label), None)
+                    if residue is None:
+                        residue = Residue()
+                        residue.label = label
+                        self.res.append(residue)
+                    residue.estSpecs.append(spectrum)
 
                 if self.initR2 is False and current_file_has_initR2_info is True:
                     self.initR2 = True
